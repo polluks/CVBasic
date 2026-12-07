@@ -101,6 +101,7 @@ The following files compose the compiler:
     examples/vgm_ay.bas         VGM audio player for AY-3-8910.
     examples/vgm_nes.bas        VGM audio player for NES/Famicom.
     examples/viboritas.bas      Game example.
+    examples/viboritas_gg.bas   Game example (Sega Game Gear)
     examples/viboritas_msx2.bas Game example (MSX2)
     examples/viboritas_nes.bas  Game example (NES/Famicom)
     examples/viboritas_sms.bas  Game example (Sega Master System)
@@ -365,6 +366,9 @@ All the games in the book will compile for **all** the platforms, except Sega Ma
 * [Programming Games for Colecovision, hardcover, 250 pages](https://www.lulu.com/shop/oscar-toledo-gutierrez/programming-games-for-colecovision/hardcover/product-84nm767.html?page=1&pageSize=4)
 * [Programming Games for Colecovision, PDF ebook, 250 pages](https://nanochess.org/store.html)
 
+The Sega Master System is different enough to deserve its own book:
+
+* [Programming Games for Sega Master System, paperback, 250 pages](https://www.lulu.com/es/shop/oscar-toledo-gutierrez/programming-games-for-sega-master-system/paperback/product-rmq7wk7.html?page=1&pageSize=4)
 
 ### Toolkits
 

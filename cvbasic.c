@@ -33,7 +33,7 @@
 #define DEFAULT_ASM_LIBRARY_PATH ""
 #endif
 
-#define VERSION "v0.9.2 Mar/12/2026"
+#define VERSION "v0.9.3 Dec/06/2026"
 
 #define TEMPORARY_ASSEMBLER "cvbasic_temporary.asm"
 
@@ -171,6 +171,8 @@ static struct label *array_hash[HASH_PRIME];
 
 static struct label *inside_proc;
 static struct label *frame_drive;
+static struct label *line_drive;
+static struct label *pause_drive;
 
 struct signedness {
     struct signedness *next;
@@ -3388,6 +3390,50 @@ void compile_statement(int check_for_else)
                     label->used |= LABEL_CALLED_BY_GOSUB;
                     frame_drive = label;
                     get_lex();
+                } else if (lex == C_NAME && strcmp(name, "LINE") == 0) {    /* Interrupt in raster line */
+                    get_lex();
+                    if (lex != C_NAME || strcmp(name, "GOSUB") != 0) {
+                        emit_error("Bad syntax for ON LINE GOSUB");
+                    }
+                    get_lex();
+                    if (lex != C_NAME) {
+                        emit_error("Missing label for ON LINE GOSUB");
+                    }
+                    if (line_drive != NULL) {
+                        emit_error("More than one ON LINE GOSUB");
+                    }
+                    label = label_search(name);
+                    if (label == NULL) {
+                        label = label_add(name);
+                    }
+                    label->used |= LABEL_USED;
+                    label->used |= LABEL_CALLED_BY_GOSUB;
+                    line_drive = label;
+                    get_lex();
+                    if (machine != SMS)
+                        emit_error("ON LINE GOSUB only available in Sega Master System");
+                } else if (lex == C_NAME && strcmp(name, "PAUSE") == 0) {    /* Interrupt in pause */
+                    get_lex();
+                    if (lex != C_NAME || strcmp(name, "GOSUB") != 0) {
+                        emit_error("Bad syntax for ON PAUSE GOSUB");
+                    }
+                    get_lex();
+                    if (lex != C_NAME) {
+                        emit_error("Missing label for ON PAUSE GOSUB");
+                    }
+                    if (pause_drive != NULL) {
+                        emit_error("More than one ON PAUSE GOSUB");
+                    }
+                    label = label_search(name);
+                    if (label == NULL) {
+                        label = label_add(name);
+                    }
+                    label->used |= LABEL_USED;
+                    label->used |= LABEL_CALLED_BY_GOSUB;
+                    pause_drive = label;
+                    get_lex();
+                    if (machine != SMS && machine != SG1000)
+                        emit_error("ON PAUSE GOSUB only available in Sega consoles");
                 } else {
                     type = evaluate_expression(0, 0, 0);
                     fast = 0;
@@ -3830,7 +3876,7 @@ void compile_statement(int check_for_else)
                 generic_call("cls");
             } else if (strcmp(name, "WAIT") == 0) {
                 get_lex();
-                if (machine == SORD || machine == EINSTEIN || machine == CREATIVISION || machine == NES || machine == TI994A) {
+                if (machine == SORD || machine == EINSTEIN || machine == CREATIVISION || machine == NES || machine == TI994A || machine == SMS) {
                     generic_call("wait");
                 } else if (machine == COLECOVISION || machine == COLECOVISION_SGM) {
                     cpuz80_noop("DB $76+COLECO_SPINNER*$59");   /* HALT or RST $08 */
@@ -5401,8 +5447,6 @@ void compile_statement(int check_for_else)
                         final = evaluate_level_0(&type);    /* Source/target Width */
                         if ((type & MAIN_TYPE) == TYPE_16)
                             final = node_create(N_REDUCE16, 0, final, NULL);
-                        if (machine == SMS)
-                            final = node_create(N_MUL8, 0, final, node_create(N_NUM8, 2, NULL, NULL));
                         node_label(final);
                         node_generate(final, 0);
                         node_delete(final);
@@ -5440,8 +5484,6 @@ void compile_statement(int check_for_else)
                             } else {
                                 if ((type & MAIN_TYPE) == TYPE_16)
                                     final = node_create(N_REDUCE16, 0, final, NULL);
-                                if (machine == SMS)
-                                    final = node_create(N_MUL8, 0, final, node_create(N_NUM8, 2, NULL, NULL));
                             }
                             node_label(final);
                             node_generate(final, 0);
@@ -7116,6 +7158,8 @@ int main(int argc, char *argv[])
     option_warnings = 1;
     inside_proc = NULL;
     frame_drive = NULL;
+    line_drive = NULL;
+    pause_drive = NULL;
 
     current_chrrom = -1;  /* Only NES */
     chrrom_pointer = 0;   /* Only NES */
@@ -7308,6 +7352,14 @@ int main(int argc, char *argv[])
                 else
                     fprintf(output, "\tCALL " LABEL_PREFIX "%s\n", frame_drive->name);
             }
+        } else if (memcmp(p, ";CVBASIC MARK 2 DON'T CHANGE", 28) == 0) {    /* Location to replace */
+            if (line_drive != NULL) {
+                fprintf(output, "\tCALL " LABEL_PREFIX "%s\n", line_drive->name);
+            }
+        } else if (memcmp(p, ";CVBASIC MARK 3 DON'T CHANGE", 28) == 0) {    /* Location to replace */
+            if (pause_drive != NULL) {
+                fprintf(output, "\tCALL " LABEL_PREFIX "%s\n", pause_drive->name);
+            }
         } else {
             fputs(line, output);
         }
@@ -7398,6 +7450,10 @@ int main(int argc, char *argv[])
         }
         fprintf(stderr, "%d RAM bytes used of %d bytes available.\n", bytes_used, available_bytes);
     }
+    if (machine == COLECOVISION && pencil != 0)
+        machine = PENCIL;
+    if (machine == SMS && game_gear != 0)
+        machine = GAMEGEAR;
     fprintf(stderr, "Compilation finished for %s.\n\n", consoles[machine].canonical);
     exit(err_code);
 }

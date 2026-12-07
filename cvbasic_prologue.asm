@@ -58,6 +58,9 @@
 	;                             modules that can remain unused for some
 	;                             applications or games. Added support for
 	;                             Sega Game Gear palette.
+	; Revision date: Dec/02/2026. Sega Master System allows 255 tiles for
+	;                             width and stride width in CPYBLK.
+	; Revision date: Dec/03/2026. Faster VRAM update for Sega Master System.
 	;
 
 	;
@@ -483,6 +486,15 @@ WRTVRM:
 	db $ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff
 
 	; Located at $0066
+	push bc
+	push de
+	push hl
+	push af
+	;CVBASIC MARK 3 DON'T CHANGE
+	pop af
+	pop hl
+	pop de
+	pop bc
 	ei		; NMI handler (pause button)
 	retn
     endif
@@ -556,15 +568,15 @@ LDIRVM:
   if MSX&2
         otir	; 23 cycles per byte.
   else
-    if SORD+SMS
+    if SORD
 	nop	
     endif
     if SG1000+MEMOTECH+EINSTEIN
 	nop	; SG1000 is 3.58 mhz, but SC3000 is 4 mhz.
 	nop
     endif
-	outi		; 18
-        jp nz,.1	; 11
+	outi		; 18 (16 SMS)
+        jp nz,.1	; 11 (10 SMS)
   endif
         dec a
         jp nz,.1
@@ -618,17 +630,22 @@ ENASCR:
     if MODULE_CPYBLK
 CPYBLK:
 	pop hl
+	ex af,af'	; Stride width into a'
+	pop bc		; Height.
+	pop af
+	ld c,a		; Width.
 	ex af,af'
-	pop af
-	ld b,a
-	pop af
-	ld c,a
+	sub c		; Subtract from stride width.
+	ex af,af'
 	pop de
 	ex (sp),hl
 	call nmi_off
 .1:	push bc
-	push hl
 	ld b,0
+    if SMS
+	sla c
+	rl b
+    endif
 	call LDIRVM
 	ex de,hl
     if SMS
@@ -638,11 +655,13 @@ CPYBLK:
     endif
 	add hl,bc
 	ex de,hl
-	pop hl
 	ex af,af'
 	ld c,a
 	ld b,0
 	add hl,bc
+    if SMS
+	add hl,bc
+    endif
 	ex af,af'
 	pop bc
 	djnz .1
@@ -984,19 +1003,19 @@ define_sprite:
     if MODULE_UPDATE_SPRITE
 update_sprite:
     if SMS
-	pop bc		; Pop return address.
+	pop hl		; Pop return address.
 	pop de		; 3th. argument in D (Y-coordinate)
 	ld e,a		; 4th. argument in E (frame)
-	pop af		; 2nd. argument in A (X-coordinate)
-	pop hl		; 1st. argument in H (sprite number)
-	push bc		; Push return address.
-	ld l,h
-	res 7,l
-	res 6,l
+	pop bc		; 2nd. argument in B (X-coordinate)
+	pop af		; 1st. argument in A (sprite number)
+	push hl		; Push return address.
+	and $3f
+	ld l,a
 	ld h,sprites>>8
-	ld (hl),a
-	sla l
-	set 7,l
+	ld (hl),b
+	add a,h		; It depends on h = $c0.
+	add a,a
+	ld l,a
 	ld (hl),d
 	inc l
 	ld (hl),e
@@ -1893,8 +1912,17 @@ nmi_handler:
     if SORD+MEMOTECH
         call ctc_reti
     endif
-    if SG1000+SMS+MSX+SVI+SORD+MEMOTECH+NABU
+    if SG1000+MSX+SVI+SORD+MEMOTECH+NABU
 	in a,(VDPR+1)
+	ld (vdp_status),a
+    endif
+    if SMS
+	in a,(VDPR+1)
+	or a
+	jp m,.8
+	;CVBASIC MARK 2 DON'T CHANGE
+	jp exit_int
+.8:
 	ld (vdp_status),a
     endif
 
@@ -1908,14 +1936,12 @@ nmi_handler:
 	call SETWRT
 	ld hl,sprites
 	ld bc,$4000+VDP
-	outi
-	jp nz,$-2
+	otir	; In VBLANK
 	ld hl,$3f80
 	call SETWRT
 	ld hl,sprites+128
 	ld bc,$8000+VDP
-	outi
-	jp nz,$-2
+	otir	; In VBLANK
 	jr .5
 
 .4:	ld hl,$3f00
@@ -1931,7 +1957,16 @@ nmi_handler:
 	outi
 	add hl,de
 	res 6,l
-	jp nz,$-5
+	outi
+	add hl,de
+	res 6,l
+	outi
+	add hl,de
+	res 6,l
+	outi
+	add hl,de
+	res 6,l
+	jp nz,$-20
 	ld hl,$3f80
 	call SETWRT
 	ld a,(flicker)
@@ -1940,15 +1975,24 @@ nmi_handler:
 	ld l,a
 	ld bc,$8000+VDP
 	ld de,12
+.6:
 	ld h,sprites>>8
 	outi
 	nop
 	nop
 	nop
+	outi		; 16
+	add hl,de	; 11
+	set 7,l		; 8
+	ld h,sprites>>8
 	outi
-	add hl,de
-	set 7,l
-	jp nz,$-12
+	nop
+	nop
+	nop
+	outi		; 16
+	add hl,de	; 11
+	set 7,l		; 8
+	jp nz,.6	; 10
 .5:
     else
 	ld bc,$8000+VDP
@@ -3055,6 +3099,7 @@ nmi_handler:
     endif
 	;CVBASIC MARK DON'T CHANGE
 
+exit_int:
   if CVBASIC_BANK_SWITCHING
 	pop af
     if COLECO
@@ -3214,7 +3259,7 @@ keyboard_handler:
 	ei
 	reti
     endif
-    if SORD+(COLECO&COLECO_SPINNER)
+    if SORD+SMS+(COLECO&COLECO_SPINNER)
 wait:
 	ld a,(frame)
 	ld d,a

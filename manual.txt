@@ -5,7 +5,7 @@
                     http://nanochess.org/
 
 First developed: Feb/27/2024
-Last revision: Nov/02/2026
+Last revision: Dec/03/2026
 
 
 >>>>>>>>>>>>>>  Legal notice
@@ -22,12 +22,16 @@ All trademarks are property of their respective owners.
 
 >>>>>>>>>>>>>>  Changes in this version
 
-v0.9.3 Nov/02/2026  o Added support for Sega Game Gear.
+v0.9.3 Dec/03/2026  o Added support for Sega Game Gear (and viboritas_gg.bas)
                     o Added support for 16K RAM expansion in Pencil II.
                     o Added modules for Z80 assembler prologue. This
                       saves up to 603 bytes removing unused modules from
                       the output (for example, fast multiplication, 
                       division, modulo, etc.)
+                    o SMS: Now allows 255 tiles width and stride in SCREEN.
+                    o SMS: Optimized memory copy and sprite updating.
+                    o SMS: Implemented ON PAUSE and ON LINE.
+                    o Z80: Solved bug in multiplication by 256 (overwrote A)
                     o Solved bug in LDIRMV for SVI-318/328.
 
 v0.9.2 Jul/23/2026  o FM synthesis for MSX, MSX2, and Sega Master System.
@@ -149,7 +153,7 @@ It works as a cross-compiler over a PC and generates assembler code that can be 
 
 Platforms requirements:
   o PC with Windows XP or better.
-  o macOS X 10.6 or better (universal 32/64-bit binary)
+  o macOS 15.7 or better (64-bit binary)
   o Linux.
 
 The current limitations are:
@@ -460,13 +464,21 @@ The following statements are available:
      handle non-specified values. You can exit using EXIT SELECT.
 
   ON FRAME GOSUB label
+  ON PAUSE GOSUB label
+  ON LINE GOSUB label
   
-     On each video frame interrupt, the CVBasic core will call the indicated
-     PROCEDURE.
+     For ON FRAME, on each video frame interrupt, the CVBasic core will call the
+     indicated PROCEDURE.
 
-     This doesn't generate any code and should only appear once in your program.
-     Also, it’s important to keep in mind this procedure could be called even
-     before your initialization routines are executed.
+     Sega consoles allows ON PAUSE (called when the Pause button is pressed),
+     and Sega Master System allows ON LINE (called when the Line Interrupt
+     happens). For PAUSE is recommended to make it only a single variable
+     assignment, and for Line Interrupt only setting/reading variables and VDP
+     ports.
+
+     These statements doesn't generate any code and should only appear once in
+     your program. Also, it’s important to keep in mind this procedure could be
+     called even before your initialization routines are executed.
 
      The only valid assumption is that every single variable is zero after
      booting. It's your responsibility that the code doesn't take too long to
@@ -487,8 +499,7 @@ The following statements are available:
      For Sega Master System:
 
      All the VRAM $0000-$3fff can be used for tiles. Each 8x8 tile uses 32 bytes.
-     Each 8 bytes cover a color bit from least significant bit to most significant
-     bit.
+     Each 4 bytes cover the four color bits for a 8-pixel stripe of a tile.
 
      However the area $3800-$3dff contains the screen pattern data. The even bytes
      contain the pattern number, and the odd bytes contain the bit 8 of pattern
@@ -921,6 +932,11 @@ The following statements are available:
          PRINT AT 31,"A"   ' Upper-right corner
          PRINT AT 736,"A"  ' Bottom-left corner
          PRINT AT 767,"A"  ' Bottom-right corner
+
+     Sega Game Gear only displays data in the central portion of
+     the screen. This is 20x18 tiles centered in the 32x24 area.
+     The top-left corner would be 102, top-right corner 121,
+     bottom-left corner would be 646, and bottom-right 665.
 
      NES/Famicom allows for a 32x30 screen area (960 characters),
      however, only the center area (28 rows) can be guaranteed
@@ -1776,15 +1792,15 @@ You can measure your program by checking the generated LST file created by
 the assembler.
          
      
->>>>>>>>>>>>>>  Permissions in Mac OS X and Linux
+>>>>>>>>>>>>>>  Permissions in macOS and Linux
 
-The provided executables for both Mac OS X and Linux probably will not have
+The provided executables for both macOS and Linux probably will not have
 the right permissions when uncompressed.
 
 So is suggested to run these commands in your CVBasic directory:
 
-  chmod 755 cvbasic
-  chmod 755 cvbasic_linux
+  chmod 744 cvbasic
+  chmod 744 cvbasic_linux
 
 If your CVBasic directory is not in the current path you can run it using this
 while at CVBasic directory:
@@ -1805,6 +1821,24 @@ Amy's CVPaint Studio
 Kamshaft's CV Toolkit, including Sprite Tool, Tile Creator, Sound Creator, and Music Tracker
 
   https://cvaddict.com/tools/
+
+
+>>>>>>>>>>>>>>  The book
+
+You can get a book with examples for five complete games: Game of Ball, Monkey
+Moon, Space Raiders, Bouncy Cube, and Dungeon Warrior.
+
+    o Programming Games for Colecovision, paperback, 250 pages.
+      https://www.lulu.com/shop/oscar-toledo-gutierrez/programming-games-for-colecovision/paperback/product-95qvzj8.html
+    o Programming Games for Colecovision, hardcover, 250 pages.
+      https://www.lulu.com/shop/oscar-toledo-gutierrez/programming-games-for-colecovision/hardcover/product-84nm767.html
+    o Programming Games for Colecovision, PDF ebook, 250 pages.
+      https://nanochess.org/store.html
+
+The Sega Master System is different enough to require its own book:
+
+    o Programming Games for Sega Master System, paperback, 250 pages.
+      https://www.lulu.com/es/shop/oscar-toledo-gutierrez/programming-games-for-sega-master-system/paperback/product-rmq7wk7.html
   
 
 >>>>>>>>>>>>>>  Acknowledgments
